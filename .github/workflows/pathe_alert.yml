@@ -8,9 +8,8 @@ on:
         required: false
         type: string
   schedule:
-    # Runs 3x/hour from 06:07 to 22:47 UTC (07:07 to 23:47 CET in France).
-    # Off-round minutes avoid top-of-the-hour GitHub cron congestion.
-    - cron: "7,27,47 6-22 * * *"
+    - cron: "17 7-23 * * *"
+      timezone: "Europe/Paris"
 
 permissions:
   contents: write
