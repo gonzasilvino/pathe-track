@@ -9,7 +9,6 @@ on:
         type: string
   schedule:
     - cron: "17 7-23 * * *"
-      timezone: "Europe/Paris"
 
 permissions:
   contents: write
