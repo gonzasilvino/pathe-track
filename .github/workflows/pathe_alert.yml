@@ -7,8 +7,6 @@ on:
         description: "Override target date (YYYY-MM-DD)"
         required: false
         type: string
-  schedule:
-    - cron: "*/5 * * * *"
 
 permissions:
   contents: write
