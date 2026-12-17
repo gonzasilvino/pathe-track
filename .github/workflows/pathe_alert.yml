@@ -1,0 +1,55 @@
+name: Pathe Seat Monitor
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_date:
+        description: "Override target date (YYYY-MM-DD)"
+        required: false
+        type: string
+  schedule:
+    # Runs 3x/hour from 06:07 to 22:47 UTC (07:07 to 23:47 CET in France).
+    # Off-round minutes avoid top-of-the-hour GitHub cron congestion.
+    - cron: "7,27,47 6-22 * * *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pathe-seat-monitor
+  cancel-in-progress: false
+
+jobs:
+  check-seats:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Check Pathe showtimes
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          PROXY_URL: ${{ secrets.PROXY_URL }}
+          TARGET_DATE: ${{ inputs.target_date || vars.TARGET_DATE || '2026-12-24' }}
+          REQUIRED_VERSION: ${{ vars.REQUIRED_VERSION }}
+          REQUIRED_TAG: ${{ vars.REQUIRED_TAG }}
+        run: python check_pathe.py
+
+      - name: Save alerted sessions state
+        run: |
+          if [ -n "$(git status --porcelain seen_sessions.json)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add seen_sessions.json
+            git commit -m "Record alerted Pathe sessions"
+            git push
+          fi
