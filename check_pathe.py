@@ -49,35 +49,39 @@ def matches_filters(session: dict) -> bool:
     return True
 
 
-def send_ntfy_alert(matches: list[dict]) -> None:
+def send_ntfy_alert(matches: list[dict]) -> bool:
     if not NTFY_TOPIC:
         print("NTFY_TOPIC secret is not set; skipping push notification.")
-        return
+        return False
 
     fallback_url = f"https://www.pathe.fr/films/{FILM_SLUG}"
-    first_url = matches[0].get("refCmd", fallback_url)
+    first_url = matches[0].get("refCmd", fallback_url) if matches else fallback_url
 
-    lines = []
-    for s in matches:
-        time_str = s.get("time", TARGET_DATE)
-        version = str(s.get("version", "")).upper()
-        room = s.get("auditoriumName", "?")
-        url = s.get("refCmd", fallback_url)
-        lines.append(f"- {time_str} ({version}, Salle {room}): {url}")
+    # Pretty-printed JSON for readability; drop indentation if over 4,096 bytes
+    body_bytes = json.dumps(matches, indent=2, ensure_ascii=False).encode("utf-8")
+    if len(body_bytes) > 4096:
+        body_bytes = json.dumps(
+            matches, separators=(",", ":"), ensure_ascii=False
+        ).encode("utf-8")
 
-    body = f"Dune 3 available at Pathe Labege on {TARGET_DATE}:\n" + "\n".join(lines)
+    headers = {
+        "Title": f"Pathe Labege - Dune 3 ({TARGET_DATE})",
+        "Priority": "high",
+        "Click": first_url,
+    }
+
+    # If still over ntfy's 4,096-byte inline cap, label the resulting file attachment
+    if len(body_bytes) > 4096:
+        headers["X-Filename"] = f"pathe_{TARGET_DATE}.json"
 
     resp = requests.post(
         f"https://ntfy.sh/{NTFY_TOPIC}",
-        data=body.encode("utf-8"),
-        headers={
-            "Title": f"Pathe Labege - Dune 3 ({TARGET_DATE})",
-            "Priority": "high",
-            "Click": first_url,
-        },
+        data=body_bytes,
+        headers=headers,
         timeout=15,
     )
     resp.raise_for_status()
+    return True
 
 
 def main() -> int:
@@ -130,8 +134,7 @@ def main() -> int:
         f"{len(matching)} matching, {len(new_matches)} new."
     )
 
-    if new_matches:
-        send_ntfy_alert(new_matches)
+    if new_matches and send_ntfy_alert(new_matches):
         for s in new_matches:
             seen.add(s.get("refCmd", s.get("time", "")))
         save_seen(seen)
